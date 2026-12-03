@@ -78,6 +78,19 @@ describe('들이밀기 결과', () => {
     expect(third.out).toMatchObject({ kind: 'wrong', hint: undefined });
   });
 
+  it('딸려 무너지는 진술(S4b)도 두 번 틀리면 그 모순의 힌트가 뜬다', () => {
+    const s = ok(press(newGame('normal'), 'S4b', 'M1')).s;
+    const { s: s2, out } = ok(press(s, 'S4b', 'M2'));
+    expect(out).toMatchObject({ kind: 'wrong', hint: CASE.contradictions.find(c => c.id === 'C_no')!.hint });
+    expect(s2.hints).toEqual(['C_no']);
+  });
+
+  it('이미 푼 대칭 짝을 반대로 다시 내밀 수는 없다 (행동을 쓰지 않음)', () => {
+    const s = ok(press(newGame('normal'), 'S2b', 'S3b')).s;
+    expect(s.broken).toContain('S2b');
+    expect(press(s, 'S3b', 'S2b')).toBeNull();
+  });
+
   it('깨진 진술, 없는 증거, 자기 자신은 내밀 수 없다 (행동을 쓰지 않음)', () => {
     const s = ok(press(newGame('normal'), 'S2a', 'M1')).s;
     expect(press(s, 'S2a', 'M2')).toBeNull();
@@ -144,6 +157,8 @@ describe('저장', () => {
     expect(isValidState({ ...s, held: ['S6a|E99'] })).toBe(false);
     expect(isValidState({ ...s, asked: ['ma|E99'] })).toBe(false);
     expect(isValidState({ ...s, wrong: { S2a: 'x' } })).toBe(false);
+    expect(isValidState({ ...s, known: [...s.known, 'constructor'] })).toBe(false);
+    expect(isValidState({ ...s, difficulty: 'constructor' })).toBe(false);
     expect(isValidState(null)).toBe(false);
   });
 });

@@ -20,14 +20,21 @@ type Menu =
   | { kind: 'present'; who: string; claim: string };
 type Save = { game: State; place: string };
 
+// 저장소가 막힌 브라우저(쿠키 차단 등)에서는 저장 없이 메모리로만 이어 간다.
+const store = {
+  get: () => { try { return localStorage.getItem(SAVE); } catch { return null; } },
+  set: (v: string) => { try { localStorage.setItem(SAVE, v); } catch { /* 저장 없이 진행 */ } },
+  clear: () => { try { localStorage.removeItem(SAVE); } catch { /* 지울 것도 없음 */ } },
+};
+
 /** 저장을 읽는다. 지금 case.json과 맞지 않는 저장은 지운다. */
 function loadSave(): Save | null {
   try {
-    const v = JSON.parse(localStorage.getItem(SAVE) ?? 'null');
+    const v = JSON.parse(store.get() ?? 'null');
     if (v === null) return null;
     if (isValidState(v.game)) return { game: v.game, place: PLACES.includes(v.place) ? v.place : 'lobby' };
   } catch { /* 깨진 JSON도 아래에서 지운다 */ }
-  localStorage.removeItem(SAVE);
+  store.clear();
   return null;
 }
 
@@ -45,7 +52,7 @@ export default function App() {
   const resume = useMemo(() => (phase === 'title' ? loadSave() : null), [phase]);
 
   useEffect(() => {
-    if (phase === 'play' || phase === 'timeup' || phase === 'accuse') localStorage.setItem(SAVE, JSON.stringify({ game, place }));
+    if (phase === 'play' || phase === 'timeup' || phase === 'accuse') store.set(JSON.stringify({ game, place }));
   }, [phase, game, place]);
 
   const play = (lines: Line[]) => { setQueue(lines); setAt(0); setSerial(n => n + 1); };
@@ -95,7 +102,7 @@ export default function App() {
 
   const accuse = () => {
     const e = ending(game, answers);
-    localStorage.removeItem(SAVE);
+    store.clear();
     setPhase('ending');
     play(script.ending(e));
   };
@@ -351,7 +358,7 @@ function MenuBox({ menu, setMenu, game, place, onGather, onTalk, onMove, onRepla
       return (
         <section className="box menu present">
           <p className="prompt">{prompt}</p>
-          <Tray key={key} es={es} game={game} onPick={item => onPress(menu.who, menu.claim, item)} />
+          <Tray key={key} es={es} game={game} can={item => press(game, menu.claim, item) !== null} onPick={item => onPress(menu.who, menu.claim, item)} />
           <Choices focus={false} items={[back({ kind: 'claims', who: menu.who })]} />
         </section>
       );
@@ -396,9 +403,9 @@ function Marks({ game, id }: { game: State; id: string }) {
 const KINDS = ['증거', '증언', '진술', '메모'] as const;
 
 /** 내밀 것을 고르는 쟁반. 증거부터. */
-function Tray({ es, game, onPick }: { es: Entry[]; game: State; onPick: (id: string) => void }) {
+function Tray({ es, game, can, onPick }: { es: Entry[]; game: State; can: (id: string) => boolean; onPick: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true }); }, []);
   return (
     <div ref={ref} className="tray">
       {KINDS.map(kind => {
@@ -408,7 +415,7 @@ function Tray({ es, game, onPick }: { es: Entry[]; game: State; onPick: (id: str
             <h3>{kind}</h3>
             <div className="items">
               {group.map(e => (
-                <button key={e.id} className={game.broken.includes(e.id) ? 'struck' : undefined} onClick={() => onPick(e.id)}>
+                <button key={e.id} className={game.broken.includes(e.id) ? 'struck' : undefined} disabled={!can(e.id)} onClick={() => onPick(e.id)}>
                   <b>{e.title}</b>
                   {e.kind !== '증거' && <span>{e.text}</span>}
                 </button>

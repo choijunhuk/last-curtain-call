@@ -232,6 +232,8 @@ img.layer { object-fit: cover; }
 .choices button:hover:not(:disabled) { background: #b8923f26; border-color: var(--gold); color: #fff6dc; }
 .choices button:disabled { opacity: 0.4; cursor: default; }
 .choices button.back { color: var(--dim); }
+/* 장소 버튼 목록은 지도가 숨는 세로 화면에서만 (아래 max-aspect-ratio와 짝) */
+.choices .only-narrow { display: none; }
 .choices button.struck > span:first-child { text-decoration: line-through; text-decoration-color: var(--gold); }
 .mark {
   margin-left: 0.5em; padding: 0 0.35em; white-space: nowrap;
@@ -252,7 +254,8 @@ img.layer { object-fit: cover; }
   font-family: var(--serif); font-size: 0.9em; line-height: 1.45;
 }
 .tray button span { font-size: 0.85em; color: #4a3f45; }
-.tray button:hover { border-color: var(--tungsten); box-shadow: 0 0 0 2px #f2c27b88; }
+.tray button:hover:not(:disabled) { border-color: var(--tungsten); box-shadow: 0 0 0 2px #f2c27b88; }
+.tray button:disabled { opacity: 0.45; cursor: default; }
 .tray button.struck > * { text-decoration: line-through; text-decoration-color: #a8452f; }
 
 /* 제목 */
@@ -311,9 +314,9 @@ img.layer { object-fit: cover; }
   .titlecard h1 { font-size: 2.6rem; }
   .hotspot text { font-size: 42px; }
   .plan-wrap { display: none; }
+  .choices .only-narrow { display: flex; }
   .hud { font-size: 0.8rem; }
 }
-@media (min-aspect-ratio: 1/1) { .choices .only-narrow { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .layer, .sprite { translate: none; transition: none; }

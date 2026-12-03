@@ -76,16 +76,19 @@ export function newGame(difficulty: Difficulty): State {
 /** 저장에서 읽은 값이 지금 case.json으로 이어서 할 수 있는 상태인가. */
 export function isValidState(v: unknown): v is State {
   const s = v as State;
+  // 'constructor' 같은 상속 키가 통과하지 않게 자기 키만 본다
+  const own = (o: object, k: string) => Object.hasOwn(o, k);
   const ids = (xs: unknown, ok: (x: string) => boolean) => Array.isArray(xs) && xs.every(x => typeof x === 'string' && ok(x));
-  const item = (x: string) => x in CASE.claims || x in CASE.memos || x in CASE.testimonies || x in CASE.evidence;
-  const claim = (x: string) => x in CASE.claims;
+  const item = (x: string) => own(CASE.claims, x) || own(CASE.memos, x) || own(CASE.testimonies, x) || own(CASE.evidence, x);
+  const claim = (x: string) => own(CASE.claims, x);
   const who = (x: string) => CASE.people.some(p => p.id === x);
   const pair = (x: string, ok: (a: string, b: string) => boolean) => { const [a, b = ''] = x.split('|'); return ok(a, b); };
-  return !!s && typeof s === 'object' && s.difficulty in CASE.rules.difficulty && Number.isInteger(s.used) && s.used >= 0
-    && ids(s.known, item) && ids(s.flags, x => x in CASE.flags) && ids(s.broken, claim) && ids(s.near, claim)
+  return !!s && typeof s === 'object' && typeof s.difficulty === 'string' && own(CASE.rules.difficulty, s.difficulty)
+    && Number.isInteger(s.used) && s.used >= 0
+    && ids(s.known, item) && ids(s.flags, x => own(CASE.flags, x)) && ids(s.broken, claim) && ids(s.near, claim)
     && ids(s.held, x => pair(x, (c, i) => claim(c) && item(i)))
     && ids(s.hints, x => CASE.contradictions.some(c => c.id === x))
-    && ids(s.asked, x => pair(x, (w, a) => who(w) && (who(a) || a in CASE.evidence)))
+    && ids(s.asked, x => pair(x, (w, a) => who(w) && (who(a) || own(CASE.evidence, a))))
     && !!s.wrong && typeof s.wrong === 'object' && Object.entries(s.wrong).every(([k, n]) => claim(k) && Number.isInteger(n));
 }
 
@@ -145,9 +148,9 @@ export const pressable = (s: State) => s.known.filter(k => k in CASE.claims && !
 export function press(s: State, claim: string, item: string): Step {
   if (isOver(s) || claim === item || !pressable(s).includes(claim) || !s.known.includes(item)) return null;
 
-  const c = CASE.contradictions.find(c => !done(s, c) && (
-    (c.press === claim && c.present.includes(item)) ||
-    (c.symmetric && c.press === item && c.present.includes(claim))));
+  const pairs = (c: Contradiction) =>
+    (c.press === claim && c.present.includes(item)) || (!!c.symmetric && c.press === item && c.present.includes(claim));
+  const c = CASE.contradictions.find(c => !done(s, c) && pairs(c));
 
   if (c) {
     const who = CASE.claims[c.press].who;
@@ -171,14 +174,18 @@ export function press(s: State, claim: string, item: string): Step {
     };
   }
 
+  // 이미 푼 짝(대칭 모순을 반대로 다시 내민 경우)은 행동을 쓰지 않는다. 화면은 null이면 고를 수 없게 한다.
+  if (CASE.contradictions.some(c => done(s, c) && pairs(c))) return null;
+
   const nm = CASE.nearMiss.find(n => n.press === claim && n.present.includes(item));
   if (nm) return { s: spend(s, { near: add(s.near, claim) }), out: { kind: 'near', who: nm.who, line: nm.line } };
 
   const who = CASE.claims[claim].who;
-  // 힌트는 그 진술을 직접 들이미는 모순에만 붙는다. S4b처럼 다른 모순에 딸려 무너지는 진술(resolvedBy)은 힌트가 없다.
+  // 04: 같은 문장에 두 번 틀리면 힌트. S4b처럼 다른 모순에 딸려 무너지는 진술은 그 모순(resolvedBy)의 힌트를 받는다.
   const count = (s.wrong[claim] ?? 0) + 1;
   const hintFor = count >= CASE.rules.hintAfterWrong
-    ? CASE.contradictions.find(c => !done(s, c) && (c.press === claim || (c.symmetric && c.present.includes(claim))))
+    ? CASE.contradictions.find(c => !done(s, c) &&
+      (c.press === claim || (c.symmetric && c.present.includes(claim)) || c.id === CASE.claims[claim].resolvedBy))
     : undefined;
   const newHint = hintFor && !s.hints.includes(hintFor.id) ? hintFor : undefined;
   return {
