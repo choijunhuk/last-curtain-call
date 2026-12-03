@@ -1,0 +1,120 @@
+/* 잉크와 벨벳: 깊은 자주 벨벳, 낡은 금색, 눈의 푸른 흰색 (01_세계관.md 분위기) */
+:root {
+  --velvet: #24101f;
+  --velvet-2: #33182c;
+  --velvet-3: #4a2440;
+  --gold: #c9a24a;
+  --snow: #eef2f6;
+  --ink: #1c1a22;
+  --muted: #b9adb6;
+  --paper: #f4efe6;
+  color-scheme: dark;
+  font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  background: radial-gradient(ellipse at top, var(--velvet-3), var(--velvet) 60%) fixed;
+  color: var(--snow);
+  line-height: 1.6;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+h1, h2, h3, h4 { margin: 0.4em 0; line-height: 1.3; }
+h1 { font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: 0.08em; color: var(--gold); }
+h2 { font-size: 1.3rem; }
+h3 small, h2 small { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+
+button {
+  font: inherit;
+  color: var(--snow);
+  background: var(--velvet-2);
+  border: 1px solid #ffffff22;
+  border-radius: 6px;
+  padding: 0.5em 0.9em;
+  cursor: pointer;
+  text-align: left;
+}
+button:hover:not(:disabled) { border-color: var(--gold); }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--gold); color: var(--ink); font-weight: 700; border-color: var(--gold); }
+button.on { border-color: var(--gold); background: var(--velvet-3); }
+
+.kicker { color: var(--gold); letter-spacing: 0.2em; font-size: 0.85rem; margin: 0; }
+.muted { color: var(--muted); }
+.prose { font-size: 1.05rem; max-width: 40em; }
+.menu { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+
+.title { min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 2rem; }
+.title .lead { max-width: 32em; margin: 0 auto; color: var(--muted); }
+.title .menu { justify-content: center; }
+
+.page { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.page > button { margin-top: 1.5rem; }
+.rules { color: var(--muted); font-size: 0.9rem; border-left: 2px solid var(--gold); padding-left: 0.8em; }
+.memo { font-family: 'Courier New', monospace; color: #e8d9b8; margin: 0.3em 0; }
+
+.speaker { display: flex; gap: 1rem; align-items: flex-start; margin: 1rem 0; }
+.speaker p { margin: 0.2em 0; }
+
+.face { flex: none; overflow: hidden; border: 3px solid; border-radius: 50%; background: var(--paper); display: grid; place-items: center; color: var(--ink); font-weight: 700; }
+.face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.face.s { width: 44px; height: 44px; border-width: 2px; }
+.face.m { width: 72px; height: 72px; }
+.face.l { width: 120px; height: 120px; }
+
+/* 고유색 중 진남색, 자주색, 올리브는 어두운 배경에서 안 읽혀서 글자 대신 이름 옆 막대로 쓴다 */
+.name { color: var(--snow); border-left: 5px solid var(--c); padding-left: 0.5em; }
+.tell { color: #e7b98a; font-size: 0.88em; }
+.badge { display: inline-block; font-size: 0.72rem; padding: 0 0.4em; margin-right: 0.3em; border: 1px solid #ffffff33; border-radius: 4px; color: var(--muted); vertical-align: 1px; }
+.mark { margin-left: 0.5em; font-size: 0.8rem; color: var(--gold); border: 1px dashed var(--gold); border-radius: 4px; padding: 0 0.35em; }
+.broken { text-decoration: line-through; text-decoration-color: var(--gold); opacity: 0.6; }
+
+/* 조사 화면 */
+.play { min-height: 100vh; display: flex; flex-direction: column; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 0.6rem 1rem; background: #1a0b16ee; border-bottom: 1px solid #ffffff1a; }
+.bar .clock { font-family: 'Courier New', monospace; font-size: 1.3rem; color: var(--gold); }
+.bar .spacer { flex: 1; }
+.banner { margin: 0; padding: 0.7rem 1rem; background: #8a3b2a; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; padding: 1rem; flex: 1; }
+@media (max-width: 820px) { .columns { grid-template-columns: 1fr; } }
+.panel { background: #1a0b16aa; border: 1px solid #ffffff14; border-radius: 10px; padding: 1rem; min-width: 0; }
+
+.tabs { display: flex; gap: 0.4rem; margin-bottom: 0.8rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.8rem; }
+.chips small { color: var(--muted); }
+.chips.faces button { display: flex; align-items: center; gap: 0.4rem; padding: 0.3em 0.7em 0.3em 0.3em; }
+.list { list-style: none; padding: 0; margin: 0 0 0.8rem; display: grid; gap: 0.4rem; }
+.list button { width: 100%; }
+.prompt { color: var(--muted); margin: 0.4rem 0; }
+.picker h4 { color: var(--gold); margin: 0.8rem 0 0.3rem; font-size: 0.9rem; }
+
+.verdict { font-weight: 700; color: var(--gold); letter-spacing: 0.05em; }
+.result.success { animation: spotlight 0.7s ease-out; }
+.result.success .verdict { font-size: 1.3rem; }
+.result.wrong .verdict, .result.idle .verdict { color: var(--muted); }
+@keyframes spotlight {
+  0% { filter: brightness(3); background: #fff3; }
+  100% { filter: none; background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .result.success { animation: none; } }
+
+.card { background: var(--paper); color: var(--ink); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; }
+.card header { font-weight: 700; }
+.card .badge { color: #6b5f68; border-color: #0002; }
+.card p { margin: 0.3em 0; }
+.card .tell { color: #8a3b2a; }
+.card .paper { font-family: 'Courier New', monospace; background: #fff; border: 1px solid #0002; padding: 0.4em 0.6em; transform: rotate(-0.6deg); }
+.facts { padding-left: 1.2em; color: #e8d9b8; }
+.hint { color: #e8d9b8; font-style: italic; }
+
+.overlay { position: fixed; inset: 0; z-index: 5; background: #000a; display: grid; place-items: center; padding: 1rem; }
+.notebook { width: min(760px, 100%); max-height: 90vh; overflow: auto; background: #2a1d17; border: 1px solid #c9a24a55; border-radius: 10px; padding: 1rem 1.25rem; }
+.notebook > header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: -1rem; background: #2a1d17; padding: 0.5rem 0; }
+.notebook h3 { color: var(--gold); font-size: 1rem; }
+
+fieldset { border: 1px solid #ffffff22; border-radius: 8px; margin: 1rem 0; padding: 0.6rem 1rem; }
+legend { color: var(--gold); padding: 0 0.4em; }
+label { display: inline-flex; align-items: center; gap: 0.35em; margin: 0.25em 1em 0.25em 0; cursor: pointer; }
+input[type='radio'] { accent-color: var(--gold); }
+
+.ending.true h1 { color: #f6e7b0; }
+.ending.applause h1, .ending.exposed h1 { color: var(--muted); }
