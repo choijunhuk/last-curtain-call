@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+<rect width="400" height="520" fill="#f4efe6"/>
+<rect x="0" y="0" width="400" height="12" fill="#6b6f3a" stroke="#1c1a22" stroke-width="0"/>
+<circle cx="200" cy="230" r="150" fill="#6b6f3a" opacity="0.18"/>
+<path d="M96 400 Q100 250 200 244 Q300 250 304 400Z" fill="#6b6f3a" stroke="#1c1a22" stroke-width="5"/>
+<rect x="184" y="196" width="32" height="50" fill="#eac7a4" stroke="#1c1a22" stroke-width="4"/>
+<ellipse cx="200" cy="152" rx="50" ry="58" fill="#eac7a4" stroke="#1c1a22" stroke-width="5"/>
+<path d="M150 150 Q150 96 200 94 Q250 96 250 150 Q236 124 200 126 Q164 124 150 150Z" fill="#1c1a22"/><path d="M248 120 Q280 130 270 170" stroke="#1c1a22" stroke-width="14" fill="none" stroke-linecap="round"/>
+<circle cx="182" cy="156" r="4" fill="#1c1a22"/><circle cx="218" cy="156" r="4" fill="#1c1a22"/>
+<path d="M188 188 Q200 190 212 188" fill="none" stroke="#1c1a22" stroke-width="4" stroke-linecap="round"/>
+<path d="M166 262 H234 L244 400 H156Z" fill="#e8e2cf" stroke="#1c1a22" stroke-width="4"/><path d="M166 262 L186 232 M234 262 L214 232" stroke="#e8e2cf" stroke-width="8"/><path d="M268 310 Q296 298 322 314 L314 350 Q294 340 274 348Z" fill="#f2f0ea" stroke="#1c1a22" stroke-width="4"/>
+<rect x="0" y="400" width="400" height="120" fill="#1c1a22"/>
+<text x="24" y="444" font-size="30" font-weight="700" fill="#f4efe6">마길자</text>
+<text x="24" y="472" font-size="15" fill="#c9c2b4">가정부</text>
+<text x="24" y="500" font-size="13" fill="#c9c2b4">소품: 행주 · 고유색 #6b6f3a</text>
+<rect x="300" y="424" width="34" height="34" fill="#6b6f3a" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="424" width="34" height="34" fill="#eac7a4" stroke="#f4efe6" stroke-width="2"/>
+<rect x="300" y="464" width="34" height="34" fill="#f4efe6" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="464" width="34" height="34" fill="#5b6370" stroke="#f4efe6" stroke-width="2"/>
+</svg>

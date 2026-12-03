@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+<rect width="400" height="520" fill="#f4efe6"/>
+<rect x="0" y="0" width="400" height="12" fill="#f2f0ea" stroke="#1c1a22" stroke-width="2"/>
+<circle cx="200" cy="230" r="150" fill="#f2f0ea" opacity="0.18"/>
+<path d="M96 400 Q100 250 200 244 Q300 250 304 400Z" fill="#f2f0ea" stroke="#1c1a22" stroke-width="5"/>
+<rect x="184" y="196" width="32" height="50" fill="#eac7a4" stroke="#1c1a22" stroke-width="4"/>
+<ellipse cx="200" cy="152" rx="50" ry="58" fill="#eac7a4" stroke="#1c1a22" stroke-width="5"/>
+<path d="M150 146 Q152 88 200 88 Q250 90 250 146 Q240 110 200 108 Q168 108 150 146Z" fill="#c9c9cc"/>
+<circle cx="182" cy="156" r="4" fill="#1c1a22"/><circle cx="218" cy="156" r="4" fill="#1c1a22"/>
+<path d="M188 188 Q200 190 212 188" fill="none" stroke="#1c1a22" stroke-width="4" stroke-linecap="round"/>
+<path d="M262 290 Q262 262 296 262 Q330 262 330 290 Q330 336 296 348 Q262 336 262 290Z" fill="#ffffff" stroke="#1c1a22" stroke-width="4"/><path d="M276 292 Q284 284 292 292 M302 292 Q310 284 318 292" stroke="#1c1a22" stroke-width="4" fill="none"/><path d="M188 236 L200 250 L212 236 L212 262 L200 252 L188 262Z" fill="#1c1a22"/>
+<rect x="0" y="400" width="400" height="120" fill="#1c1a22"/>
+<text x="24" y="444" font-size="30" font-weight="700" fill="#f4efe6">백도윤</text>
+<text x="24" y="472" font-size="15" fill="#c9c2b4">피해자, 은퇴한 마술사</text>
+<text x="24" y="500" font-size="13" fill="#c9c2b4">소품: 흰 가면 · 고유색 #f2f0ea</text>
+<rect x="300" y="424" width="34" height="34" fill="#f2f0ea" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="424" width="34" height="34" fill="#eac7a4" stroke="#f4efe6" stroke-width="2"/>
+<rect x="300" y="464" width="34" height="34" fill="#f4efe6" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="464" width="34" height="34" fill="#5b6370" stroke="#f4efe6" stroke-width="2"/>
+</svg>

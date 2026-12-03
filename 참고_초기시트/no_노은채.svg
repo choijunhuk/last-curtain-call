@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+<rect width="400" height="520" fill="#f4efe6"/>
+<rect x="0" y="0" width="400" height="12" fill="#2c6e6a" stroke="#1c1a22" stroke-width="0"/>
+<circle cx="200" cy="230" r="150" fill="#2c6e6a" opacity="0.18"/>
+<path d="M96 400 Q100 250 200 244 Q300 250 304 400Z" fill="#2c6e6a" stroke="#1c1a22" stroke-width="5"/>
+<rect x="184" y="196" width="32" height="50" fill="#eac7a4" stroke="#1c1a22" stroke-width="4"/>
+<ellipse cx="200" cy="152" rx="50" ry="58" fill="#eac7a4" stroke="#1c1a22" stroke-width="5"/>
+<circle cx="200" cy="78" r="22" fill="#1c1a22"/><path d="M150 150 Q150 94 200 92 Q250 94 250 150 Q236 120 200 122 Q164 120 150 150Z" fill="#1c1a22"/>
+<circle cx="182" cy="156" r="4" fill="#1c1a22"/><circle cx="218" cy="156" r="4" fill="#1c1a22"/>
+<path d="M188 188 Q200 190 212 188" fill="none" stroke="#1c1a22" stroke-width="4" stroke-linecap="round"/>
+<circle cx="182" cy="156" r="14" fill="none" stroke="#b89238" stroke-width="4"/><circle cx="218" cy="156" r="14" fill="none" stroke="#b89238" stroke-width="4"/><path d="M196 156 H204" stroke="#b89238" stroke-width="4"/><rect x="264" y="308" width="64" height="46" rx="6" fill="#5a4636" stroke="#1c1a22" stroke-width="4"/><path d="M282 308 Q296 288 310 308" fill="none" stroke="#1c1a22" stroke-width="4"/><path d="M296 322 V340 M287 331 H305" stroke="#f2f0ea" stroke-width="4"/>
+<rect x="0" y="400" width="400" height="120" fill="#1c1a22"/>
+<text x="24" y="444" font-size="30" font-weight="700" fill="#f4efe6">노은채</text>
+<text x="24" y="472" font-size="15" fill="#c9c2b4">주치의</text>
+<text x="24" y="500" font-size="13" fill="#c9c2b4">소품: 왕진 가방 · 고유색 #2c6e6a</text>
+<rect x="300" y="424" width="34" height="34" fill="#2c6e6a" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="424" width="34" height="34" fill="#eac7a4" stroke="#f4efe6" stroke-width="2"/>
+<rect x="300" y="464" width="34" height="34" fill="#f4efe6" stroke="#f4efe6" stroke-width="2"/>
+<rect x="340" y="464" width="34" height="34" fill="#5b6370" stroke="#f4efe6" stroke-width="2"/>
+</svg>
