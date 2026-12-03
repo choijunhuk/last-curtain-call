@@ -1,432 +1,527 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+// 미연시 화면. 무대 위에 대사가 한 줄씩 흐르고, 대사가 끝나면 대화창이 명령 메뉴가 된다.
+// 판정은 전부 engine.ts, 대사는 script.ts, 그림은 Scene.tsx가 맡는다. 여기는 흐름만 다룬다.
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CASE, type Difficulty, type Ending, type Entry, type Outcome, type State, type Step,
-  actionsLeft, ask, budget, clock, describe, ending, heard, investigate, isOver, newGame, person, press, pressable,
+  CASE, type Difficulty, type Entry, type State, type Step,
+  actionsLeft, ask, budget, clock, describe, ending, investigate, isOver, isValidState, newGame, person, press, pressable,
 } from './engine';
+import * as script from './script';
+import type { Expr, Line } from './script';
+import { FloorPlan, Stage, art } from './Scene';
 
 const SAVE = 'last-curtain-call/save-v1';
+const PLACES = CASE.locations.map(l => l.id);
+const placeName = (id: string) => CASE.locations.find(l => l.id === id)?.name ?? id;
 
-// ponytail: 최종 AI 그림이 나오기 전까지 v1 디자인 시트를 초상화로 쓴다. char_{id}_{표정}.png가 생기면 여기만 바꾼다.
-const SHEETS = import.meta.glob('../참고_초기시트/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const portrait = (id: string) => Object.entries(SHEETS).find(([path]) => path.split('/').pop()!.startsWith(`${id}_`))?.[1];
+type Phase = 'title' | 'intro' | 'play' | 'timeup' | 'accuse' | 'ending';
+type Menu =
+  | { kind: 'root' | 'move' | 'talk' }
+  | { kind: 'person' | 'claims' | 'ask'; who: string }
+  | { kind: 'present'; who: string; claim: string };
+type Save = { game: State; place: string };
 
-type Screen = 'title' | 'intro' | 'gather' | 'play' | 'accuse' | 'ending';
-type Save = { screen: Screen; game: State };
-
+/** 저장을 읽는다. 지금 case.json과 맞지 않는 저장은 지운다. */
 function loadSave(): Save | null {
   try {
     const v = JSON.parse(localStorage.getItem(SAVE) ?? 'null');
-    return Array.isArray(v?.game?.known) ? v : null;
-  } catch {
-    return null;
-  }
+    if (v === null) return null;
+    if (isValidState(v.game)) return { game: v.game, place: PLACES.includes(v.place) ? v.place : 'lobby' };
+  } catch { /* 깨진 JSON도 아래에서 지운다 */ }
+  localStorage.removeItem(SAVE);
+  return null;
 }
 
-const INTRO = [
-  '2026년 12월 21일, 동짓날 밤. 강원도 깊은 산속의 극장식 산장 호텔 설해장. 저녁 8시부터 쏟아진 눈에 고갯길이 끊겼고, 통신 중계기도 고장 났다.',
-  '밤 10시, 흰 가면을 쓴 미스터 화이트가 소극장 마지막 공연 무대에 섰다가 연기 속으로 사라졌다.',
-  '밤 11시 40분, 지배인 백하윤이 잠긴 서재 문을 마스터키로 열었다. 은퇴한 마술사 백도윤이 책상에 엎드려 죽어 있었다. 흉기는 서재의 놋쇠 비둘기 상. 주치의 노은채는 사망 시각을 11시 전후로 봤다.',
-  '나는 기연우. 101호에 묵던 전직 보험조사원이다. 만찬에도 공연에도 초대받지 못했다. 제설차와 경찰은 아침 7시에 온다.',
-];
-
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('title');
+  const [phase, setPhase] = useState<Phase>('title');
   const [game, setGame] = useState<State>(() => newGame('normal'));
-  const [out, setOut] = useState<Outcome | null>(null);
-  const [result, setResult] = useState<Ending | null>(null);
+  const [place, setPlace] = useState('lobby');
+  const [menu, setMenu] = useState<Menu>({ kind: 'root' });
+  const [queue, setQueue] = useState<Line[]>([]);
+  const [at, setAt] = useState(0);
+  const [serial, setSerial] = useState(0);
+  const [notebook, setNotebook] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+
+  const resume = useMemo(() => (phase === 'title' ? loadSave() : null), [phase]);
 
   useEffect(() => {
-    if (screen === 'gather' || screen === 'play' || screen === 'accuse') localStorage.setItem(SAVE, JSON.stringify({ screen, game }));
-  }, [screen, game]);
+    if (phase === 'play' || phase === 'timeup' || phase === 'accuse') localStorage.setItem(SAVE, JSON.stringify({ game, place }));
+  }, [phase, game, place]);
+
+  const play = (lines: Line[]) => { setQueue(lines); setAt(0); setSerial(n => n + 1); };
 
   const start = (d: Difficulty) => {
     setGame(newGame(d));
-    setOut(null);
-    setScreen('intro');
+    setPlace('lobby');
+    setMenu({ kind: 'root' });
+    setAnswers({});
+    setPhase('intro');
+    play([...script.intro(), ...script.gathering()]);
   };
-  const apply = (step: Step) => {
+
+  const proceed = (save: Save) => {
+    setGame(save.game);
+    setPlace(save.place);
+    setMenu({ kind: 'root' });
+    setAnswers({});
+    setQueue([]);
+    setPhase(isOver(save.game) ? 'accuse' : 'play');
+  };
+
+  /** 다음 대사. 묶음이 끝나면 단계를 넘긴다. */
+  const next = () => {
+    if (at < queue.length - 1) return setAt(at + 1);
+    setQueue([]);
+    if (phase === 'intro') setPhase('play');
+    else if (phase === 'play' && isOver(game)) {
+      setPlace('lobby');
+      setMenu({ kind: 'root' });
+      setPhase('timeup');
+      play(script.timeUp);
+    } else if (phase === 'timeup') setPhase('accuse');
+    else if (phase === 'ending') setPhase('title');
+  };
+
+  /** 행동 하나: 상태를 바꾸고 결과 대사를 흘린다. 할 수 없는 행동(null)이면 아무 일도 없다. */
+  const act = (step: Step, preface: Line[] = [], after?: Menu) => {
     if (!step) return;
     setGame(step.s);
-    setOut(step.out);
+    play([...preface, ...script.outcome(step.out)]);
+    if (after) setMenu(after);
   };
 
-  if (screen === 'title') {
-    const resume = loadSave();
-    return (
-      <main className="title">
-        <p className="kicker">설해장, 동짓날 밤</p>
-        <h1>마지막 커튼콜</h1>
-        <p className="lead">폭설로 고립된 극장식 산장 호텔에서 은퇴한 마술사가 죽었다. 용의자 여섯 명은 모두 거짓말을 한다.</p>
-        <div className="menu">
-          {resume && (
-            <button className="primary" onClick={() => { setGame(resume.game); setOut(null); setScreen(resume.screen); }}>
-              이어하기 · {clock(resume.game)}
-            </button>
+  const onHotspot = (id: string) =>
+    game.known.includes(id) ? play([{ card: id, text: describe(id).text }]) : act(investigate(game, id));
+
+  const accuse = () => {
+    const e = ending(game, answers);
+    localStorage.removeItem(SAVE);
+    setPhase('ending');
+    play(script.ending(e));
+  };
+
+  // 무대에 보이는 것: 지금 장소와 대화 상대에서 시작해, 지금까지 흐른 대사가 바꾼 배경과 인물을 차례로 덮는다.
+  const talking = 'who' in menu ? menu.who : null;
+  const base = {
+    bg: phase === 'title' ? 'exterior' : place,
+    show: phase === 'accuse' ? answers.A1 ?? null : phase === 'play' ? talking : null,
+    expr: 'neutral' as Expr,
+  };
+  const view = queue.slice(0, at + 1).reduce((v, l) => ({
+    bg: l.bg ?? v.bg,
+    show: l.show !== undefined ? l.show : v.show,
+    expr: l.show !== undefined ? l.expr ?? 'neutral' : l.expr ?? v.expr,
+  }), base);
+  const line = queue.length ? queue[at] : null;
+
+  const loc = CASE.locations.find(l => l.id === place);
+  const hotspots = phase === 'play' && !line && menu.kind === 'root' && loc
+    ? loc.hotspots.map(id => {
+      const found = game.known.includes(id);
+      const ev = CASE.evidence[id];
+      return { id, found, label: found ? ev.name : ev.hotspot ?? ev.name };
+    })
+    : undefined;
+  const inGame = phase === 'play' || phase === 'timeup' || phase === 'accuse';
+
+  return (
+    <main className="vn">
+      <div className="frame" inert={notebook}>
+        <Stage
+          bg={view.bg} show={view.show} expr={view.expr}
+          spot={line?.fx ? serial * 1000 + at + 1 : 0}
+          hotspots={hotspots} onHotspot={onHotspot}
+          lineup={!line && ((phase === 'play' && menu.kind === 'talk') || (phase === 'accuse' && !answers.A1))}
+        >
+          {line?.card && <CardView id={line.card} />}
+          {phase === 'play' && !line && menu.kind === 'move' && (
+            <div className="plan-wrap">
+              <FloorPlan here={place} known={game.known} onPick={loc => { setPlace(loc); setMenu({ kind: 'root' }); }} />
+            </div>
           )}
-          {(['normal', 'easy'] as const).map(d => (
-            <button key={d} onClick={() => start(d)}>
-              새로 시작 · {d === 'normal' ? '보통' : '쉬움'} (행동 {CASE.rules.difficulty[d].actions}번)
-            </button>
-          ))}
-        </div>
-      </main>
-    );
-  }
+        </Stage>
 
-  if (screen === 'intro') {
-    return (
-      <main className="page">
-        <p className="kicker">23:40</p>
-        {INTRO.map(p => <p key={p} className="prose">{p}</p>)}
-        <button className="primary" onClick={() => setScreen('gather')}>자정, 로비로 간다</button>
-      </main>
-    );
-  }
+        {phase !== 'title' && (
+          <header className="hud">
+            {inGame && (
+              <p className="clockplate">
+                <b>{clock(game)}</b>
+                <span>{phase === 'play' ? placeName(place) : '로비'}</span>
+                <span>남은 행동 {actionsLeft(game)}/{budget(game)}</span>
+              </p>
+            )}
+            {phase === 'intro' && <button onClick={() => { setQueue([]); setPhase('play'); }}>건너뛰기</button>}
+            {inGame && <button onClick={() => setNotebook(true)}>수첩</button>}
+          </header>
+        )}
 
-  if (screen === 'gather') return <Gather onDone={() => setScreen('play')} />;
+        {phase === 'title' ? (
+          <Title resume={resume} onResume={proceed} onStart={start} />
+        ) : line ? (
+          <Dialogue key={`${serial}-${at}`} line={line} onNext={next} paused={notebook}
+            big={phase === 'ending' && at === 0} last={phase === 'ending' && at === queue.length - 1} />
+        ) : phase === 'accuse' ? (
+          <AccuseBox
+            forced={isOver(game)} answers={answers} setAnswers={setAnswers} onSubmit={accuse}
+            onCancel={() => { setAnswers({}); setPhase('play'); }}
+          />
+        ) : phase === 'play' ? (
+          <MenuBox
+            menu={menu} setMenu={setMenu} game={game} place={place}
+            onGather={() => { setPlace('lobby'); setMenu({ kind: 'talk' }); }}
+            onTalk={who => setMenu({ kind: 'person', who })}
+            onMove={loc => { setPlace(loc); setMenu({ kind: 'root' }); }}
+            onReplay={who => play(script.replay(who, pressable(game)))}
+            onPress={(who, claim, item) => act(press(game, claim, item), script.pressPreface(claim, item), { kind: 'person', who })}
+            onAsk={(who, about) => act(ask(game, who, about), script.askPreface(who, about), { kind: 'person', who })}
+            onNotebook={() => setNotebook(true)}
+            onAccuse={() => { setAnswers({}); setPlace('lobby'); setPhase('accuse'); }}
+          />
+        ) : null}
+      </div>
 
-  if (screen === 'accuse') {
-    return (
-      <Accuse
-        forced={isOver(game)}
-        onCancel={() => setScreen('play')}
-        onSubmit={answers => { setResult(ending(game, answers)); localStorage.removeItem(SAVE); setScreen('ending'); }}
-      />
-    );
-  }
-
-  if (screen === 'ending' && result) {
-    return (
-      <main className={`page ending ${result.id}`}>
-        <p className="kicker">엔딩</p>
-        <h1>{result.title}</h1>
-        <p className="prose">{result.text}</p>
-        <button className="primary" onClick={() => setScreen('title')}>처음으로</button>
-      </main>
-    );
-  }
-
-  return <Play game={game} out={out} apply={apply} onAccuse={() => setScreen('accuse')} />;
-}
-
-function Face({ id, size = 'm' }: { id: string; size?: 's' | 'm' | 'l' }) {
-  const p = person(id);
-  const src = portrait(id);
-  return (
-    <div className={`face ${size}`} style={{ borderColor: p.color }}>
-      {src ? <img src={src} alt={p.name} /> : <span>{p.name[0]}</span>}
-    </div>
-  );
-}
-
-function Tell({ who }: { who: string }) {
-  return <em className="tell">({person(who).tell})</em>;
-}
-
-function Card({ e }: { e: Entry }) {
-  return (
-    <article className={`card ${e.kind}`}>
-      <header><span className="badge">{e.kind} {e.id}</span> {e.title}</header>
-      <p>{e.text} {e.tell && e.who && <Tell who={e.who} />}</p>
-      {e.overlay && <p className="paper">{e.overlay}</p>}
-    </article>
-  );
-}
-
-function Gather({ onDone }: { onDone: () => void }) {
-  return (
-    <main className="page">
-      <p className="kicker">00:00 · 로비</p>
-      <h2>모두가 로비에 모였다. 한 사람씩 말을 꺼낸다.</h2>
-      {CASE.people.map(p => (
-        <section key={p.id} className="speaker">
-          <Face id={p.id} />
-          <div>
-            <h3 className="name" style={{ '--c': p.color } as CSSProperties}>{p.name} <small>{p.role}</small></h3>
-            {Object.entries(CASE.claims).filter(([, c]) => c.initial && c.who === p.id).map(([id, c]) => (
-              <p key={id}>“{c.text}” {c.tell && <Tell who={p.id} />}</p>
-            ))}
-          </div>
-        </section>
-      ))}
-      <h3>수첩에 적어 둔 그날 밤</h3>
-      {Object.entries(CASE.memos).map(([id, m]) => <p key={id} className="memo">{m.text}</p>)}
-      <p className="rules">
-        행동 한 번에 할 수 있는 것: <b>장소 조사</b>(핫스팟 하나), <b>질문</b>, <b>모순 들이밀기</b>.
-        수첩 보기는 행동을 쓰지 않는다. 지목은 언제든 할 수 있고, 07:00이 되면 지목해야 한다.
-      </p>
-      <button className="primary" onClick={onDone}>조사를 시작한다</button>
+      {notebook && <Notebook game={game} onClose={() => setNotebook(false)} />}
     </main>
   );
 }
 
-function Play({ game, out, apply, onAccuse }: { game: State; out: Outcome | null; apply: (s: Step) => void; onAccuse: () => void }) {
-  const [tab, setTab] = useState<'places' | 'people'>('places');
-  const [place, setPlace] = useState(CASE.locations[0].id);
-  const [who, setWho] = useState(CASE.people[0].id);
-  const [notebook, setNotebook] = useState(false);
-  const over = isOver(game);
-  const loc = CASE.locations.find(l => l.id === place)!;
-  const stage = useRef<HTMLElement>(null);
-  // 좁은 화면에서는 결과 패널이 아래에 있어서, 행동하면 결과로 내려 준다. 넓은 화면에선 이미 보여서 움직이지 않는다.
-  useEffect(() => { if (out) stage.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [out]);
-
+function Title({ resume, onResume, onStart }: { resume: Save | null; onResume: (s: Save) => void; onStart: (d: Difficulty) => void }) {
   return (
-    <div className="play">
-      <header className="bar">
-        <strong>마지막 커튼콜</strong>
-        <span className="clock">{clock(game)}</span>
-        <span>남은 행동 <b>{actionsLeft(game)}</b> / {budget(game)}</span>
-        <span className="spacer" />
-        <button onClick={() => setNotebook(true)}>수첩</button>
-        <button className="primary" onClick={onAccuse}>지목하기</button>
-      </header>
-
-      {over && (
-        <p className="banner">
-          07:00. 제설차 불빛이 고개를 올라온다. 이제 지목해야 한다.
-          <button className="primary" onClick={onAccuse}>지목하러 간다</button>
-        </p>
-      )}
-
-      <div className="columns">
-        <section className="panel">
-          <nav className="tabs">
-            <button className={tab === 'places' ? 'on' : ''} onClick={() => setTab('places')}>장소 조사</button>
-            <button className={tab === 'people' ? 'on' : ''} onClick={() => setTab('people')}>인물</button>
-          </nav>
-
-          {tab === 'places' ? (
-            <>
-              <div className="chips">
-                {CASE.locations.map(l => {
-                  const found = l.hotspots.filter(e => game.known.includes(e)).length;
-                  return (
-                    <button key={l.id} className={l.id === place ? 'on' : ''} onClick={() => setPlace(l.id)}>
-                      {l.name} <small>{found}/{l.hotspots.length}</small>
-                    </button>
-                  );
-                })}
-              </div>
-              <ul className="list">
-                {loc.hotspots.map(e => {
-                  const found = game.known.includes(e);
-                  const ev = CASE.evidence[e];
-                  return (
-                    <li key={e}>
-                      <button disabled={found || over} onClick={() => apply(investigate(game, e))}>
-                        {found ? `✓ ${ev.name}` : `살펴본다: ${ev.hotspot ?? ev.name}`}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          ) : (
-            <>
-              <div className="chips faces">
-                {CASE.people.map(p => (
-                  <button key={p.id} className={p.id === who ? 'on' : ''} onClick={() => setWho(p.id)} aria-label={p.name}>
-                    <Face id={p.id} size="s" />
-                    <span>{p.name}</span>
-                  </button>
-                ))}
-              </div>
-              <PersonPanel key={who} id={who} game={game} apply={apply} />
-            </>
-          )}
-        </section>
-
-        <section ref={stage} className="panel stage" aria-live="polite">
-          <Result key={game.used} out={out} />
-        </section>
-      </div>
-
-      {notebook && <Notebook game={game} onClose={() => setNotebook(false)} />}
-    </div>
+    <section className="titlecard">
+      <p className="place">설해장, 동짓날 밤</p>
+      <h1>마지막 커튼콜</h1>
+      <p className="lead">폭설로 고립된 극장식 산장 호텔에서 은퇴한 마술사가 죽었다. 용의자 여섯 명은 모두 거짓말을 한다.</p>
+      <Choices items={[
+        ...(resume ? [{ label: `이어서 한다 (${clock(resume.game)}부터)`, onPick: () => onResume(resume) }] : []),
+        ...(['normal', 'easy'] as const).map(d => ({
+          label: `처음부터 · ${d === 'normal' ? '보통' : '쉬움'}`,
+          note: `행동 ${CASE.rules.difficulty[d].actions}번`,
+          onPick: () => onStart(d),
+        })),
+      ]} />
+    </section>
   );
 }
 
-function PersonPanel({ id, game, apply }: { id: string; game: State; apply: (s: Step) => void }) {
-  const [claim, setClaim] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  const p = person(id);
-  const over = isOver(game);
-  const claims = game.known.filter(k => k in CASE.claims && CASE.claims[k].who === id);
+/** 대사 한 줄. 한 글자씩 찍히고, 누르면 다 보이고, 다 보인 뒤 누르면 다음 줄. */
+function Dialogue({ line, onNext, paused, big, last }: { line: Line; onNext: () => void; paused: boolean; big?: boolean; last?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const reduce = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const [n, setN] = useState(reduce ? line.text.length : 0);
+  const done = n >= line.text.length;
+  const click = () => (done ? onNext() : setN(line.text.length));
 
-  if (claim) {
-    return (
-      <Picker
-        title={`“${CASE.claims[claim].text}” 여기에 무엇을 내밀까?`}
-        items={game.known.filter(k => k !== claim)}
-        onPick={item => { apply(press(game, claim, item)); setClaim(null); }}
-        onCancel={() => setClaim(null)}
-      />
-    );
-  }
+  useEffect(() => {
+    if (done) return;
+    const t = setTimeout(() => setN(n + 2), 30);
+    return () => clearTimeout(t);
+  }, [n, done]);
 
-  if (asking) {
-    const topics = [...CASE.people.filter(q => q.id !== id).map(q => q.id), ...game.known.filter(k => k in CASE.evidence)];
-    return (
-      <div className="picker">
-        <p className="prompt">{p.name}에게 무엇을 물을까? <small>(행동 1번)</small></p>
-        <ul className="list">
-          {topics.map(t => {
-            const label = t in CASE.evidence ? `증거 ${t} ${CASE.evidence[t].name}` : person(t).name;
-            const done = heard(game, id, t);
-            return (
-              <li key={t}>
-                <button disabled={done || over} onClick={() => { apply(ask(game, id, t)); setAsking(false); }}>
-                  {label} {done && <small>(들음)</small>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <button onClick={() => setAsking(false)}>돌아가기</button>
-      </div>
-    );
-  }
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
 
-  const open = pressable(game);
+  // 대화창 버튼은 Enter와 스페이스를 스스로 받는다. 포커스가 빈 곳에 있을 때는 여기서 받고, 오른쪽 화살표는 어디서든 받는다.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (paused || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return;
+      const target = e.target as HTMLElement;
+      if (e.key !== 'ArrowRight' || target !== ref.current) {
+        if (target.closest('button, [role=button], input, [role=dialog]')) return;
+      }
+      e.preventDefault();
+      click();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+
+  const who = line.who ? person(line.who) : null;
   return (
-    <div>
-      <h3 className="name" style={{ '--c': p.color } as CSSProperties}>{p.name} <small>{p.role} · {p.silhouette}</small></h3>
-      <p className="prompt">진술을 골라 모순을 들이민다 <small>(행동 1번)</small></p>
-      <ul className="list">
-        {claims.map(k => {
-          const c = CASE.claims[k];
-          const isBroken = !open.includes(k);
-          const held = game.held.filter(h => h.startsWith(`${k}|`)).map(h => h.split('|')[1]);
-          return (
-            <li key={k}>
-              <button className={isBroken ? 'broken' : ''} disabled={isBroken || over} onClick={() => setClaim(k)}>
-                <span className="badge">{k}</span> “{c.text}” {c.tell && !isBroken && <Tell who={id} />}
-                {held.length > 0 && <span className="mark">보류: {held.join(', ')}</span>}
-                {game.near.includes(k) && !isBroken && <span className="mark">?</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button disabled={over} onClick={() => setAsking(true)}>{p.name}에게 질문한다</button>
-    </div>
+    <button ref={ref} className={`box say${who ? '' : ' narration'}${big ? ' big' : ''}`} onClick={click}>
+      {who && <span className="nameplate" style={{ '--c': who.color } as CSSProperties}>{who.name}</span>}
+      <span className="sr">{line.text}{line.aside && ` (${line.aside})`}</span>
+      <span className="text" aria-hidden>
+        {line.text.slice(0, n)}
+        {done && line.aside && <span className="aside"> ({line.aside})</span>}
+      </span>
+      {done && <span className="more" aria-hidden>{last ? '처음으로' : '▼'}</span>}
+    </button>
   );
 }
 
-function Picker({ title, items, onPick, onCancel }: { title: string; items: string[]; onPick: (id: string) => void; onCancel: () => void }) {
-  const groups = (['진술', '메모', '증언', '증거'] as const).map(kind => [kind, items.map(describe).filter(e => e.kind === kind)] as const);
+type Choice = { label: ReactNode; note?: string; onPick: () => void; disabled?: boolean; className?: string };
+
+/** 대화창 안의 선택지. 열릴 때 첫 선택지에 포커스를 준다. */
+function Choices({ items, wide, focus = true }: { items: Choice[]; wide?: boolean; focus?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (focus) ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true }); }, [focus]);
   return (
-    <div className="picker">
-      <p className="prompt">{title}</p>
-      {groups.filter(([, es]) => es.length).map(([kind, es]) => (
-        <div key={kind}>
-          <h4>{kind}</h4>
-          <ul className="list">
-            {es.map(e => (
-              <li key={e.id}>
-                <button onClick={() => onPick(e.id)}>
-                  <span className="badge">{e.id}</span> {e.kind === '증거' ? e.title : `${e.title}: ${e.text}`}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+    <div ref={ref} className={`choices${wide ? ' wide' : ''}`}>
+      {items.map((c, i) => (
+        <button key={i} className={c.className} disabled={c.disabled} onClick={c.onPick}>
+          <span>{c.label}</span>
+          {c.note && <small>{c.note}</small>}
+        </button>
       ))}
-      <button onClick={onCancel}>돌아가기</button>
     </div>
   );
 }
 
-const VERDICT: Record<Outcome['kind'], string> = {
-  found: '증거를 찾았다',
-  testimony: '새 증언',
-  success: '탁! 조명이 켜진다',
-  deflect: '그럴듯하게 피한다 · 보류',
-  near: '반쯤 인정하며 피한다 · ?',
-  wrong: '헛짚었다',
-  idle: '별 대답이 없다',
-};
+const FREE = '시간 들지 않음';
+const COST = '행동 1번';
 
-function Result({ out }: { out: Outcome | null }) {
-  if (!out) return <p className="muted">장소를 살피거나 인물을 골라 진술을 들여다보자.</p>;
+function MenuBox({ menu, setMenu, game, place, onGather, onTalk, onMove, onReplay, onPress, onAsk, onNotebook, onAccuse }: {
+  menu: Menu; setMenu: (m: Menu) => void; game: State; place: string;
+  onGather: () => void; onTalk: (who: string) => void; onMove: (loc: string) => void; onReplay: (who: string) => void;
+  onPress: (who: string, claim: string, item: string) => void; onAsk: (who: string, about: string) => void;
+  onNotebook: () => void; onAccuse: () => void;
+}) {
+  const back = (to: Menu): Choice => ({ label: '돌아간다', onPick: () => setMenu(to), className: 'back' });
+  const key = JSON.stringify(menu);
+  let prompt: ReactNode;
+  let items: Choice[];
+  let wide = false;
+
+  switch (menu.kind) {
+    case 'root': {
+      const loc = CASE.locations.find(l => l.id === place)!;
+      const left = loc.hotspots.filter(e => !game.known.includes(e)).length;
+      prompt = left
+        ? `${loc.name}. 빛나는 곳을 누르면 살펴본다. 한 곳에 행동 1번.`
+        : `${loc.name}. 여기서 더 볼 것은 없다.`;
+      items = [
+        { label: '다른 곳으로 간다', note: FREE, onPick: () => setMenu({ kind: 'move' }) },
+        { label: '이야기한다', note: place === 'lobby' ? undefined : '로비로 간다', onPick: onGather },
+        { label: '수첩을 본다', note: FREE, onPick: onNotebook },
+        { label: '범인을 지목한다', onPick: onAccuse },
+      ];
+      break;
+    }
+    case 'move':
+      prompt = '어디로 갈까. 걸어가는 데는 시간이 들지 않는다.';
+      items = [
+        ...CASE.locations.map(l => ({
+          label: l.name,
+          note: `${l.hotspots.filter(e => game.known.includes(e)).length}/${l.hotspots.length}`,
+          onPick: () => onMove(l.id),
+          disabled: l.id === place,
+          className: 'only-narrow',
+        })),
+        back({ kind: 'root' }),
+      ];
+      break;
+    case 'talk':
+      prompt = '모두 로비에 있다. 누구와 이야기할까.';
+      items = [...CASE.people.map(p => ({ label: p.name, note: p.role, onPick: () => onTalk(p.id) })), back({ kind: 'root' })];
+      break;
+    case 'person': {
+      const p = person(menu.who);
+      prompt = `${p.name}. ${p.role}.`;
+      items = [
+        { label: '진술을 다시 듣는다', note: FREE, onPick: () => onReplay(menu.who) },
+        { label: '모순을 들이민다', note: COST, onPick: () => setMenu({ kind: 'claims', who: menu.who }) },
+        { label: '질문한다', note: COST, onPick: () => setMenu({ kind: 'ask', who: menu.who }) },
+        { label: '다른 사람과 이야기한다', onPick: () => setMenu({ kind: 'talk' }) },
+        back({ kind: 'root' }),
+      ];
+      break;
+    }
+    case 'claims': {
+      const claims = game.known.filter(k => k in CASE.claims && CASE.claims[k].who === menu.who);
+      const open = pressable(game);
+      prompt = '어느 말이 수상한가.';
+      wide = true;
+      items = [
+        ...claims.map(k => {
+          const broken = !open.includes(k);
+          return {
+            label: <>“{CASE.claims[k].text}” <Marks game={game} id={k} /></>,
+            note: broken ? '이미 무너졌다' : undefined,
+            disabled: broken,
+            className: broken ? 'struck' : undefined,
+            onPick: () => setMenu({ kind: 'present', who: menu.who, claim: k }),
+          };
+        }),
+        back({ kind: 'person', who: menu.who }),
+      ];
+      break;
+    }
+    case 'present': {
+      prompt = `“${CASE.claims[menu.claim].text}” 여기에 무엇을 내밀까. 행동 1번.`;
+      const es = game.known.filter(k => k !== menu.claim).map(describe);
+      return (
+        <section className="box menu present">
+          <p className="prompt">{prompt}</p>
+          <Tray key={key} es={es} game={game} onPick={item => onPress(menu.who, menu.claim, item)} />
+          <Choices focus={false} items={[back({ kind: 'claims', who: menu.who })]} />
+        </section>
+      );
+    }
+    case 'ask': {
+      const p = person(menu.who);
+      prompt = `${p.name}에게 무엇을 물을까. 행동 1번.`;
+      const topics = [...CASE.people.map(q => q.id), ...game.known.filter(k => k in CASE.evidence)];
+      items = [
+        ...topics.filter(t => t !== menu.who).map(t => ({
+          label: t in CASE.evidence ? CASE.evidence[t].name : person(t).name,
+          note: t in CASE.evidence ? '증거' : '사람',
+          disabled: ask(game, menu.who, t) === null,
+          onPick: () => onAsk(menu.who, t),
+        })),
+        back({ kind: 'person', who: menu.who }),
+      ];
+      break;
+    }
+  }
+
   return (
-    <div className={`result ${out.kind}`}>
-      <p className="verdict">{VERDICT[out.kind]}</p>
-      {'who' in out && (
-        <div className="speaker">
-          <Face id={out.who} />
-          <div>
-            <h3 className="name" style={{ '--c': person(out.who).color } as CSSProperties}>{person(out.who).name}</h3>
-            {'line' in out && <p>“{out.line}”</p>}
-          </div>
-        </div>
-      )}
-      {out.kind === 'found' && <Card e={describe(out.id)} />}
-      {out.kind === 'testimony' && out.ids.map(id => <Card key={id} e={describe(id)} />)}
-      {out.kind === 'success' && (
-        <>
-          {out.unlocked.map(id => <Card key={id} e={describe(id)} />)}
-          <ul className="facts">{out.facts.map(f => <li key={f}>{CASE.flags[f]}</li>)}</ul>
-        </>
-      )}
-      {out.kind === 'wrong' && out.hint && <p className="hint">수첩에 한 줄이 떠오른다: {out.hint}</p>}
+    <section className="box menu">
+      <p className="prompt">{prompt}</p>
+      <Choices key={key} items={items} wide={wide} />
+    </section>
+  );
+}
+
+/** 진술 옆의 표시: 보류(짝은 맞지만 아직 결정적이지 않음)와 ?(반쯤 인정). */
+function Marks({ game, id }: { game: State; id: string }) {
+  if (game.broken.includes(id)) return null;
+  const held = game.held.filter(h => h.startsWith(`${id}|`)).map(h => describe(h.split('|')[1]).title);
+  return (
+    <>
+      {held.length > 0 && <span className="mark">보류: {held.join(', ')}</span>}
+      {game.near.includes(id) && <span className="mark">?</span>}
+    </>
+  );
+}
+
+const KINDS = ['증거', '증언', '진술', '메모'] as const;
+
+/** 내밀 것을 고르는 쟁반. 증거부터. */
+function Tray({ es, game, onPick }: { es: Entry[]; game: State; onPick: (id: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }); }, []);
+  return (
+    <div ref={ref} className="tray">
+      {KINDS.map(kind => {
+        const group = es.filter(e => e.kind === kind);
+        return group.length > 0 && (
+          <section key={kind}>
+            <h3>{kind}</h3>
+            <div className="items">
+              {group.map(e => (
+                <button key={e.id} className={game.broken.includes(e.id) ? 'struck' : undefined} onClick={() => onPick(e.id)}>
+                  <b>{e.title}</b>
+                  {e.kind !== '증거' && <span>{e.text}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
+  );
+}
+
+/** 무대 가운데 크게 보여 주는 증거, 진술, 메모. */
+function CardView({ id }: { id: string }) {
+  const e = describe(id);
+  const img = art(`ev_${id}`);
+  return (
+    <figure className={`showcard ${e.kind === '증거' ? 'evidence' : 'words'}`}>
+      {img && <img src={img} alt="" />}
+      <figcaption><small>{e.kind}</small>{e.title}</figcaption>
+      {e.kind !== '증거' && <p>{e.text}</p>}
+      {e.overlay && <p className="note">{e.overlay}</p>}
+    </figure>
+  );
+}
+
+function AccuseBox({ forced, answers, setAnswers, onSubmit, onCancel }: {
+  forced: boolean; answers: Record<string, string>; setAnswers: (a: Record<string, string>) => void;
+  onSubmit: () => void; onCancel: () => void;
+}) {
+  const qs = CASE.accusation.questions;
+  const q = qs.find(q => !answers[q.id]);
+  const label = (qid: string, o: string) => (qid === 'A1' ? person(o).name : o);
+  const cancel: Choice[] = forced ? [] : [{ label: '아직 아니다', onPick: onCancel, className: 'back' }];
+
+  if (q) {
+    return (
+      <section className="box menu">
+        <p className="prompt">
+          {q.id === 'A1' && (forced ? '시간이 됐다. 모두를 로비에 불러 모은다. ' : '모두를 로비에 불러 모은다. ')}
+          {q.text}
+        </p>
+        <Choices key={q.id} items={[...q.options.map(o => ({ label: label(q.id, o), onPick: () => setAnswers({ ...answers, [q.id]: o }) })), ...cancel]} />
+      </section>
+    );
+  }
+  return (
+    <section className="box menu">
+      <p className="prompt">이렇게 말한다. 지목하면 되돌릴 수 없다.</p>
+      <ul className="answers">
+        {qs.map(q => <li key={q.id}>{q.text} <b>{label(q.id, answers[q.id])}</b></li>)}
+      </ul>
+      <Choices key="confirm" items={[
+        { label: '이대로 지목한다', onPick: onSubmit },
+        { label: '처음부터 다시 고른다', onPick: () => setAnswers({}) },
+        ...cancel,
+      ]} />
+    </section>
   );
 }
 
 function Notebook({ game, onClose }: { game: State; onClose: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // 열 때 포커스를 가져오고, 닫을 때 원래 자리로 돌려준다. 뒤 화면이 inert가 되면 포커스가 빠지므로 렌더 중에 미리 기억한다.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    ref.current?.focus();
+    return () => before?.focus({ preventScroll: true });
+  }, [before]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [onClose]);
+
   const byKind = (kind: Entry['kind']) => game.known.map(describe).filter(e => e.kind === kind);
   return (
-    <div className="overlay" role="dialog" aria-label="수첩" onClick={onClose}>
-      <div className="notebook" onClick={e => e.stopPropagation()}>
-        <header><h2>기연우의 수첩</h2><button onClick={onClose}>닫기</button></header>
+    <div className="overlay" onClick={onClose}>
+      <div className="notebook" role="dialog" aria-modal="true" aria-label="기연우의 수첩" onClick={e => e.stopPropagation()}>
+        <header>
+          <h2>기연우의 수첩</h2>
+          <span>{clock(game)}, 남은 행동 {actionsLeft(game)}번</span>
+          <button ref={ref} onClick={onClose}>닫는다</button>
+        </header>
         {game.flags.length > 0 && (
           <section><h3>알아낸 것</h3><ul className="facts">{game.flags.map(f => <li key={f}>{CASE.flags[f]}</li>)}</ul></section>
         )}
         {game.hints.length > 0 && (
-          <section><h3>힌트</h3>{game.hints.map(h => <p key={h} className="hint">{CASE.contradictions.find(c => c.id === h)!.hint}</p>)}</section>
+          <section><h3>귀퉁이에 적은 것</h3>{game.hints.map(h => <p key={h} className="hint">{CASE.contradictions.find(c => c.id === h)!.hint}</p>)}</section>
         )}
-        <section><h3>메모</h3>{byKind('메모').map(e => <p key={e.id} className="memo">{e.text}</p>)}</section>
         <section>
           <h3>진술</h3>
           {byKind('진술').map(e => (
-            <p key={e.id} className={game.broken.includes(e.id) ? 'broken' : ''}>
-              <span className="badge">{e.id}</span> {e.title}: “{e.text}” {e.tell && !game.broken.includes(e.id) && <Tell who={e.who!} />}
-              {game.near.includes(e.id) && !game.broken.includes(e.id) && <span className="mark">?</span>}
+            <p key={e.id} className={game.broken.includes(e.id) ? 'struck' : ''}>
+              <b>{e.title}</b> “{e.text}”
+              {e.tell && !game.broken.includes(e.id) && <span className="aside"> ({person(e.who!).tell})</span>}
+              <Marks game={game} id={e.id} />
             </p>
           ))}
         </section>
-        {byKind('증언').length > 0 && <section><h3>증언</h3>{byKind('증언').map(e => <Card key={e.id} e={e} />)}</section>}
-        {byKind('증거').length > 0 && <section><h3>증거</h3>{byKind('증거').map(e => <Card key={e.id} e={e} />)}</section>}
+        {byKind('증언').length > 0 && (
+          <section><h3>증언</h3>{byKind('증언').map(e => <p key={e.id}><b>{e.title}</b> “{e.text}”</p>)}</section>
+        )}
+        {byKind('증거').length > 0 && (
+          <section>
+            <h3>증거</h3>
+            {byKind('증거').map(e => (
+              <p key={e.id}><b>{e.title}</b> {e.text}{e.overlay && <span className="note"> “{e.overlay}”</span>}</p>
+            ))}
+          </section>
+        )}
+        <section><h3>그날 밤 내가 본 것</h3>{byKind('메모').map(e => <p key={e.id}>{e.text}</p>)}</section>
       </div>
     </div>
-  );
-}
-
-function Accuse({ forced, onCancel, onSubmit }: { forced: boolean; onCancel: () => void; onSubmit: (a: Record<string, string>) => void }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const qs = CASE.accusation.questions;
-  return (
-    <main className="page">
-      <p className="kicker">{forced ? '07:00' : '지목'}</p>
-      <h2>{forced ? '제설차가 도착했다. 이제 말해야 한다.' : '모두를 다시 로비로 불러 모은다.'}</h2>
-      {qs.map(q => (
-        <fieldset key={q.id}>
-          <legend>{q.text}</legend>
-          {q.options.map(o => (
-            <label key={o}>
-              <input type="radio" name={q.id} checked={answers[q.id] === o} onChange={() => setAnswers({ ...answers, [q.id]: o })} />
-              {q.id === 'A1' ? person(o).name : o}
-            </label>
-          ))}
-        </fieldset>
-      ))}
-      <p className="rules">지목하면 되돌릴 수 없다.</p>
-      <div className="menu">
-        <button className="primary" disabled={qs.some(q => !answers[q.id])} onClick={() => onSubmit(answers)}>이대로 지목한다</button>
-        {!forced && <button onClick={onCancel}>아직 아니다</button>}
-      </div>
-    </main>
   );
 }

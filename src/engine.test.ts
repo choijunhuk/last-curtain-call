@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CASE, type State, type Step, actionsLeft, ask, clock, ending, investigate, isOver, newGame, press } from './engine';
+import { CASE, type State, type Step, actionsLeft, ask, clock, ending, investigate, isOver, isValidState, newGame, press } from './engine';
 
 const ok = (step: Step) => {
   expect(step).not.toBeNull();
@@ -100,6 +100,14 @@ describe('질문', () => {
     expect(s.used).toBe(1);
   });
 
+  it('빗나간 질문은 반복할 수 없고, 조건이 채워지면 다시 물을 수 있다', () => {
+    let s = ok(ask(newGame('normal'), 'han', 'cha')).s;
+    expect(ask(s, 'han', 'cha')).toBeNull();
+    expect(ask(s, 'gu', 'baek')).not.toBeNull();
+    s = play(s, [['investigate', 'E6'], ['press', 'S2b', 'S3b'], ['press', 'S1a', 'E6']]);
+    expect(ok(ask(s, 'han', 'cha')).out).toMatchObject({ kind: 'testimony', ids: ['T5'] });
+  });
+
   it('없는 증거에 대해서는 물을 수 없다', () => {
     expect(ask(newGame('normal'), 'ma', 'E1')).toBeNull();
   });
@@ -121,6 +129,22 @@ describe('시간', () => {
     const s = ok(investigate(newGame('easy'), 'E1')).s;
     expect(clock(s)).toBe('00:15');
     expect(actionsLeft(s)).toBe(27);
+  });
+});
+
+describe('저장', () => {
+  it('지금 상태는 통과, 옛 형식이나 없는 ID는 거부', () => {
+    const s = ok(investigate(newGame('easy'), 'E1')).s;
+    expect(isValidState(JSON.parse(JSON.stringify(s)))).toBe(true);
+    const { asked: _asked, ...old } = s;
+    expect(isValidState(old)).toBe(false);
+    expect(isValidState({ ...s, known: [...s.known, 'E99'] })).toBe(false);
+    // 수첩과 진술 목록이 ID로 찾아 쓰는 값도 검사한다 (case.json이 바뀐 뒤 옛 저장으로 화면이 깨지지 않게)
+    expect(isValidState({ ...s, hints: ['C_none'] })).toBe(false);
+    expect(isValidState({ ...s, held: ['S6a|E99'] })).toBe(false);
+    expect(isValidState({ ...s, asked: ['ma|E99'] })).toBe(false);
+    expect(isValidState({ ...s, wrong: { S2a: 'x' } })).toBe(false);
+    expect(isValidState(null)).toBe(false);
   });
 });
 

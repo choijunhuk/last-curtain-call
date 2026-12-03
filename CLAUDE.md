@@ -5,7 +5,10 @@
 ## 구조
 - `src/engine.ts`: 판정 로직(조사, 질문, 들이밀기, 지목). 순수 함수만.
 - `src/engine.test.ts`: 검증기의 진 엔딩 최단 경로(14번)를 그대로 재생하는 테스트 포함.
-- `src/App.tsx`: 화면. 초상화는 임시로 `참고_초기시트/*.svg`를 쓴다. AI 스프라이트가 나오면 `portrait()`만 바꾼다.
+- `src/App.tsx`: 미연시 흐름(제목 → 도입 → 조사 → 07:00 → 지목 → 엔딩), 대화창과 명령 메뉴, 수첩, 저장.
+- `src/script.ts`: 엔진 결과(Outcome)와 도입, 엔딩을 한 줄씩 흐를 대사(Line)로 바꾼다.
+- `src/Scene.tsx`: 무대. 직접 그린 SVG 배경(원경, 중경, 근경 패럴랙스), 핫스팟 좌표(`HOTSPOT`), 인물, 막 전환, 핀 조명, 도면.
+- 그림 교체: `src/art/`에 05 가이드 이름(`bg_study.png`, `char_cha_tell.png`, `ev_E4.png` 등)으로 넣으면 SVG 대신 쓴다. 그림이 바뀌면 `HOTSPOT` 좌표를 맞춘다. 인물 그림이 없으면 `참고_초기시트/*.svg`에서 상반신을 잘라 쓴다.
 - `tools/gate.sh`: case.json 검증기 → typecheck → 테스트 → build.
 
 ## 규칙

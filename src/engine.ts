@@ -46,6 +46,7 @@ export interface State {
   near: string[];                 // '?' 표시된 진술
   wrong: Record<string, number>;  // 진술별 틀린 횟수
   hints: string[];                // 수첩에 뜬 힌트 (모순 ID)
+  asked: string[];                // 이미 한 질문, "누구에게|무엇을"
 }
 
 export type Outcome =
@@ -59,7 +60,7 @@ export type Step = { s: State; out: Outcome } | null;
 const add = (xs: string[], ...ys: string[]) => [...new Set([...xs, ...ys])];
 const spend = (s: State, patch: Partial<State>): State => ({ ...s, ...patch, used: s.used + 1 });
 const has = (s: State, flags: string[] = []) => flags.every(f => s.flags.includes(f));
-const done = (s: State, c: Contradiction) => has(s, c.set);
+const done = (s: State, c: Contradiction) => !!c.set?.length && has(s, c.set);
 
 export const person = (id: string): Person => [...CASE.people, ...CASE.cast].find(p => p.id === id)!;
 export const hotspots = CASE.locations.flatMap(l => l.hotspots);
@@ -68,8 +69,24 @@ export function newGame(difficulty: Difficulty): State {
   const initial = Object.keys(CASE.claims).filter(k => CASE.claims[k].initial);
   return {
     difficulty, used: 0, known: [...initial, ...Object.keys(CASE.memos)],
-    flags: [], broken: [], held: [], near: [], wrong: {}, hints: [],
+    flags: [], broken: [], held: [], near: [], wrong: {}, hints: [], asked: [],
   };
+}
+
+/** 저장에서 읽은 값이 지금 case.json으로 이어서 할 수 있는 상태인가. */
+export function isValidState(v: unknown): v is State {
+  const s = v as State;
+  const ids = (xs: unknown, ok: (x: string) => boolean) => Array.isArray(xs) && xs.every(x => typeof x === 'string' && ok(x));
+  const item = (x: string) => x in CASE.claims || x in CASE.memos || x in CASE.testimonies || x in CASE.evidence;
+  const claim = (x: string) => x in CASE.claims;
+  const who = (x: string) => CASE.people.some(p => p.id === x);
+  const pair = (x: string, ok: (a: string, b: string) => boolean) => { const [a, b = ''] = x.split('|'); return ok(a, b); };
+  return !!s && typeof s === 'object' && s.difficulty in CASE.rules.difficulty && Number.isInteger(s.used) && s.used >= 0
+    && ids(s.known, item) && ids(s.flags, x => x in CASE.flags) && ids(s.broken, claim) && ids(s.near, claim)
+    && ids(s.held, x => pair(x, (c, i) => claim(c) && item(i)))
+    && ids(s.hints, x => CASE.contradictions.some(c => c.id === x))
+    && ids(s.asked, x => pair(x, (w, a) => who(w) && (who(a) || a in CASE.evidence)))
+    && !!s.wrong && typeof s.wrong === 'object' && Object.entries(s.wrong).every(([k, n]) => claim(k) && Number.isInteger(n));
 }
 
 const plan = (s: State) => CASE.rules.difficulty[s.difficulty];
@@ -100,18 +117,25 @@ export function idleLine(who: string, _about: string): string {
   return person(who).rebuttal ?? '...';
 }
 
-/** 질문: 인물에게 다른 인물이나 가진 증거에 대해 묻는다. */
+/**
+ * 질문: 인물에게 다른 인물이나 가진 증거에 대해 묻는다.
+ * 같은 질문은 대답이 달라질 때(조건이 새로 채워졌을 때)만 다시 할 수 있다. 화면은 null이면 버튼을 끈다.
+ */
 export function ask(s: State, who: string, about: string): Step {
   const aboutPerson = CASE.people.some(p => p.id === about);
   const aboutEvidence = about in CASE.evidence && s.known.includes(about);
   if (isOver(s) || who === about || !CASE.people.some(p => p.id === who)) return null;
   if (!aboutPerson && !aboutEvidence) return null;
-  if (heard(s, who, about)) return null;
+  const pair = `${who}|${about}`;
   const q = questionFor(who, about);
-  if (q && has(s, q.requires)) {
-    return { s: spend(s, { known: add(s.known, ...q.gives) }), out: { kind: 'testimony', who, ids: q.gives } };
+  const answerable = !!q && has(s, q.requires) && !heard(s, who, about);
+  if (s.asked.includes(pair) && !answerable) return null;
+  const asked = add(s.asked, pair);
+  if (answerable) {
+    return { s: spend(s, { asked, known: add(s.known, ...q!.gives) }), out: { kind: 'testimony', who, ids: q!.gives } };
   }
-  return { s: spend(s, {}), out: { kind: 'idle', who, line: idleLine(who, about) } };
+  if (q && heard(s, who, about)) return null;
+  return { s: spend(s, { asked }), out: { kind: 'idle', who, line: idleLine(who, about) } };
 }
 
 /** 지금 들이밀 수 있는 진술: 가진 진술 중 아직 깨지지 않은 것. */
@@ -151,6 +175,7 @@ export function press(s: State, claim: string, item: string): Step {
   if (nm) return { s: spend(s, { near: add(s.near, claim) }), out: { kind: 'near', who: nm.who, line: nm.line } };
 
   const who = CASE.claims[claim].who;
+  // 힌트는 그 진술을 직접 들이미는 모순에만 붙는다. S4b처럼 다른 모순에 딸려 무너지는 진술(resolvedBy)은 힌트가 없다.
   const count = (s.wrong[claim] ?? 0) + 1;
   const hintFor = count >= CASE.rules.hintAfterWrong
     ? CASE.contradictions.find(c => !done(s, c) && (c.press === claim || (c.symmetric && c.present.includes(claim))))
