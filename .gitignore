@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .DS_Store
 _silhouettes.png
+game/node_modules/
+game/dist/
+game/dist-single/

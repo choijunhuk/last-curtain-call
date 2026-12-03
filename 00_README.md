@@ -14,6 +14,7 @@
 | `tools/check_case.py` | case.json 논리 검증기 |
 | `tools/silhouette_test.py` | AI로 뽑은 스프라이트 실루엣 점검 |
 | `참고_초기시트/*.svg` | v1 디자인 시트. 색과 소품 참고용. 최종 그림은 05를 따른다 |
+| `game/` | 브라우저 플레이 데모 (Vite + React + TypeScript). 실행법과 그림 넣는 법은 `game/README.md` |
 
 ## 검증기 쓰는 법
 case.json을 고칠 때마다 돌린다.
@@ -25,6 +26,12 @@ python3 tools/check_case.py
 - 보통 난이도 예산은 21번이다.
 - 반전 1·2 없이는 차유리를 깰 수 없다.
 - 반전 1과 2는 어느 쪽을 먼저 해도 된다.
+
+## 플레이 데모
+```bash
+cd game && npm install && npm run dev
+```
+case.json의 사건을 처음부터 끝까지 플레이할 수 있다. 그림은 임시 실루엣이고, AI 그림을 `game/src/art/`에 가이드의 파일 이름대로 넣으면 코드 수정 없이 바뀐다.
 
 ## 원칙
 - 인물, 사건, 장소는 모두 새로 만든 것이다. 특정 영화, 소설, 게임의 설정을 가져오지 않았다.
